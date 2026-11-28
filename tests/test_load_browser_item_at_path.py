@@ -95,3 +95,8 @@ def test_meter_to_db_is_linear_amplitude_with_a_floor():
     assert '"get_track_output_level"' in src and "def _get_track_output_level" in src
     for cmd in ("set_track_input_routing", "record_clip", "set_launch_quantization"):
         assert f'"{cmd}": lambda' in src and f"def _{cmd}" in src
+    # the target slot must be empty and Live wants the slot index, not the slot object
+    dup = src[src.index("def _duplicate_clip_to("):]
+    dup = dup[: dup.index(chr(10) + "    def ")]
+    assert 'Target slot already has a clip' in dup and 'duplicate_clip_to(int(target_clip_index))' in dup
+

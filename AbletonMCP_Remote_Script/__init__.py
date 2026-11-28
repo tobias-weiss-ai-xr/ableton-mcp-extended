@@ -3732,10 +3732,10 @@ class AbletonMCP(ControlSurface):
                 raise IndexError("Target clip index out of range")
 
             target_slot = target_track.clip_slots[target_clip_index]
-            if not target_slot.has_clip:
-                raise Exception("No clip in target slot")
+            if target_slot.has_clip:
+                raise Exception("Target slot already has a clip")
 
-            clip_slot.duplicate_clip_to(target_slot)
+            clip_slot.duplicate_clip_to(int(target_clip_index))
 
             result = {"duplicated": True, "to": [target_track_index, target_clip_index]}
             return result
