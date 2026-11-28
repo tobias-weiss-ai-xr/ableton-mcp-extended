@@ -67,6 +67,11 @@ def descend_browser(root, parts):
     return item
 
 
+def meter_to_db(value):
+    """Live's output meters are linear amplitude; the floor (-90 dB) keeps the log finite."""
+    return round(20.0 * math.log10(max(float(value), 10 ** -4.5)), 1)
+
+
 class AbletonMCP(ControlSurface):
     """AbletonMCP Remote Script for Ableton Live"""
 
@@ -397,7 +402,7 @@ class AbletonMCP(ControlSurface):
         "set_master_volume", "set_track_volume", "set_track_mute",
         "set_track_solo", "set_track_arm", "set_track_pan", "set_send_amount",
         # Session queries (via Live API)
-        "get_master_track_info", "get_return_tracks", "get_all_tracks",
+        "get_master_track_info", "get_return_tracks", "get_all_tracks", "get_track_output_level",
         "get_all_scenes", "get_session_overview", "get_all_clips_in_track",
         # Note editing
         "set_note_velocity", "set_note_duration", "set_note_pitch",
@@ -546,6 +551,7 @@ class AbletonMCP(ControlSurface):
             "get_master_track_info": lambda p: self._get_master_track_info(),
             "get_return_tracks": lambda p: self._get_return_tracks(),
             "get_all_tracks": lambda p: self._get_all_tracks(),
+            "get_track_output_level": lambda p: self._get_track_output_level(p.get("track_index", -1)),
             "get_all_scenes": lambda p: self._get_all_scenes(),
             "get_session_overview": lambda p: self._get_session_overview(),
             "get_all_clips_in_track": lambda p: self._get_all_clips_in_track(p.get("track_index", 0)),
@@ -3319,6 +3325,28 @@ class AbletonMCP(ControlSurface):
             return result
         except Exception as e:
             self.log_message("Error getting return tracks: " + str(e))
+            raise
+
+    def _get_track_output_level(self, track_index=-1):
+        """Peak meter of a track (-1 = master) while it plays: linear 0..1 and dBFS (sample over time)."""
+        try:
+            track = self._song.master_track if track_index < 0 else self._song.tracks[track_index]
+            mixer = track.mixer_device
+            left = float(getattr(mixer, "output_meter_left", 0.0))
+            right = float(getattr(mixer, "output_meter_right", 0.0))
+            peak = max(left, right)
+            return {
+                "track_index": track_index,
+                "name": str(track.name) if hasattr(track, "name") else "Master",
+                "peak": peak,
+                "peak_db": meter_to_db(peak),
+                "left": left,
+                "right": right,
+            }
+        except IndexError:
+            return {"status": "error", "error": "Track index out of range"}
+        except Exception as e:
+            self.log_message("Error getting output level: " + str(e))
             raise
 
     def _get_all_tracks(self):

@@ -5,7 +5,9 @@ source with ast (the script imports Live/_Framework at import time and cannot be
 Run:  pytest tests/test_load_browser_item_at_path.py -v
 """
 import ast
+import math
 import os
+import pathlib
 import re
 
 import pytest
@@ -81,3 +83,13 @@ def test_command_is_registered_and_runs_on_the_main_thread():
 @pytest.mark.parametrize("path", ["instruments/Operator/Bass/Sub Sine Bass", "user_library/Samples/openmusic/mix_nosub.flac"])
 def test_documented_paths_have_the_expected_shape(path):
     assert len(path.split("/")) >= 2
+
+
+def test_meter_to_db_is_linear_amplitude_with_a_floor():
+    src = pathlib.Path(SCRIPT).read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "meter_to_db")
+    exec(compile(ast.Module(body=[fn], type_ignores=[]), "x", "exec"), {"math": math}, ns := {})
+    meter_to_db = ns["meter_to_db"]
+    assert meter_to_db(1.0) == 0.0 and meter_to_db(0.5) == -6.0 and meter_to_db(0.0) == -90.0
+    assert '"get_track_output_level"' in src and "def _get_track_output_level" in src
