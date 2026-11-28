@@ -99,4 +99,5 @@ def test_meter_to_db_is_linear_amplitude_with_a_floor():
     dup = src[src.index("def _duplicate_clip_to("):]
     dup = dup[: dup.index(chr(10) + "    def ")]
     assert 'Target slot already has a clip' in dup and 'duplicate_clip_to(int(target_clip_index))' in dup
+    assert "move_to(" not in src and "clip_slot.duplicate_clip_to(int(new_clip_index))" in src  # ClipSlot has no move_to
 

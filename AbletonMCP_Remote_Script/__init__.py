@@ -2029,7 +2029,8 @@ class AbletonMCP(ControlSurface):
             if new_slot.has_clip:
                 raise Exception("Target slot already has a clip")
 
-            clip_slot.move_to(new_slot)
+            clip_slot.duplicate_clip_to(int(new_clip_index))  # no move in the Live API: copy, then drop the source
+            clip_slot.delete_clip()
             result = {
                 "moved": True,
                 "from": [track_index, clip_index],
