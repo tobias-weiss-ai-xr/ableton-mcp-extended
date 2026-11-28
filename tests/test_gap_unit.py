@@ -177,9 +177,9 @@ def source():
 
 class TestSourceAnalysis:
 
-    def test_finds_all_159_handlers(self, source):
+    def test_finds_all_158_handlers(self, source):
         names = extract_handler_names(source)
-        assert len(names) == 159
+        assert len(names) == 158
 
     def test_known_handlers_present(self, source):
         names = extract_handler_names(source)

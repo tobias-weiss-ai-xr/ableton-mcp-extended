@@ -93,5 +93,5 @@ def test_meter_to_db_is_linear_amplitude_with_a_floor():
     meter_to_db = ns["meter_to_db"]
     assert meter_to_db(1.0) == 0.0 and meter_to_db(0.5) == -6.0 and meter_to_db(0.0) == -90.0
     assert '"get_track_output_level"' in src and "def _get_track_output_level" in src
-    for cmd in ("set_track_input_routing", "record_clip", "set_launch_quantization", "get_arrangement_clips"):
+    for cmd in ("set_track_input_routing", "record_clip", "set_launch_quantization"):
         assert f'"{cmd}": lambda' in src and f"def _{cmd}" in src

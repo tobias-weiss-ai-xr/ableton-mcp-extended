@@ -401,7 +401,7 @@ class AbletonMCP(ControlSurface):
         # Mixer state
         "set_master_volume", "set_track_volume", "set_track_mute",
         "set_track_solo", "set_track_arm", "set_track_pan", "set_send_amount",
-        "set_track_input_routing", "record_clip", "set_launch_quantization", "get_arrangement_clips",
+        "set_track_input_routing", "record_clip", "set_launch_quantization",
         # Session queries (via Live API)
         "get_master_track_info", "get_return_tracks", "get_all_tracks", "get_track_output_level",
         "get_all_scenes", "get_session_overview", "get_all_clips_in_track",
@@ -556,7 +556,6 @@ class AbletonMCP(ControlSurface):
             "set_track_input_routing": lambda p: self._set_track_input_routing(p.get("track_index", 0), p.get("routing", "Resample")),
             "record_clip": lambda p: self._record_clip(p.get("track_index", 0), p.get("clip_index", 0)),
             "set_launch_quantization": lambda p: self._set_launch_quantization(p.get("quantization", 4)),
-            "get_arrangement_clips": lambda p: self._get_arrangement_clips(p.get("track_index", 0)),
             "get_all_scenes": lambda p: self._get_all_scenes(),
             "get_session_overview": lambda p: self._get_session_overview(),
             "get_all_clips_in_track": lambda p: self._get_all_clips_in_track(p.get("track_index", 0)),
@@ -3383,17 +3382,6 @@ class AbletonMCP(ControlSurface):
         try:
             self._song.clip_launch_quantization = int(quantization)
             return {"status": "success", "quantization": int(self._song.clip_launch_quantization)}
-        except Exception as e:
-            return {"status": "error", "error": str(e)}
-
-    def _get_arrangement_clips(self, track_index):
-        """Arrangement clips of a track: index, name, start, end."""
-        try:
-            track = self._song.tracks[track_index]
-            return {"clips": [
-                {"index": i, "name": str(c.name), "start": float(c.start_time), "end": float(c.end_time)}
-                for i, c in enumerate(track.arrangement_clips)
-            ], "count": len(track.arrangement_clips)}
         except Exception as e:
             return {"status": "error", "error": str(e)}
 
