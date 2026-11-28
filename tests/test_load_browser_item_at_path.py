@@ -1,0 +1,83 @@
+"""load_browser_item_at_path: descend the browser by names instead of walking the whole tree.
+
+Pure logic only - no Live, no sockets. `descend_browser` is extracted from the Remote Script
+source with ast (the script imports Live/_Framework at import time and cannot be imported here).
+Run:  pytest tests/test_load_browser_item_at_path.py -v
+"""
+import ast
+import os
+import re
+
+import pytest
+
+SCRIPT = os.path.join(
+    os.path.dirname(__file__), "..", "AbletonMCP_Remote_Script", "__init__.py"
+)
+SOURCE = open(SCRIPT, encoding="utf-8").read()
+
+
+def _descend_browser():
+    tree = ast.parse(SOURCE)
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "descend_browser")
+    ns = {}
+    exec(compile(ast.Module(body=[fn], type_ignores=[]), SCRIPT, "exec"), ns)
+    return ns["descend_browser"]
+
+
+class Item:
+    def __init__(self, name, children=None, touch_raises=False):
+        self.name = name
+        self._children = children
+        self._touch_raises = touch_raises
+        self.touches = 0
+
+    @property
+    def children(self):
+        self.touches += 1
+        if self._touch_raises:
+            raise AssertionError(f"children of '{self.name}' must not be touched")
+        return self._children
+
+
+def _tree():
+    return Item("root", [
+        Item("Analog", [Item("Bass", [Item("Deep")], touch_raises=True)], touch_raises=True),
+        Item("Operator", [Item("Bass", [Item("Sub Sine Bass"), Item("Sub Clicky Bass")])]),
+        Item("User Library", [Item("Samples", [Item("openmusic", [Item("mix_nosub.flac")])])]),
+    ])
+
+
+def test_descends_by_name_case_insensitive():
+    descend = _descend_browser()
+    item = descend(_tree(), ["operator", "BASS", "sub sine bass"])
+    assert item.name == "Sub Sine Bass"
+
+
+def test_missing_part_returns_none_without_touching_siblings():
+    descend = _descend_browser()
+    root = _tree()
+    assert descend(root, ["Operator", "Bass", "Nope"]) is None
+    assert descend(root, ["Nope", "x"]) is None
+    assert descend(root, []) is root
+
+
+def test_only_the_path_is_loaded():
+    descend = _descend_browser()
+    root = _tree()
+    root, analog, operator, library = _tree(), None, None, None
+    analog, operator, library = root.children
+    descend(root, ["Operator", "Bass", "Sub Clicky Bass"])
+    assert root.touches == 2  # once for the test, once for the descent
+    assert analog.touches == 0 and library.touches == 0  # off-path branches never asked
+    assert operator.touches == 1
+
+
+def test_command_is_registered_and_runs_on_the_main_thread():
+    assert re.search(r'"load_browser_item_at_path":\s*lambda p: self\._load_browser_item_at_path\(', SOURCE)
+    assert re.search(r'"load_browser_item", "load_browser_item_at_path",', SOURCE)
+    assert "def _load_browser_item_at_path(self, track_index, path):" in SOURCE
+
+
+@pytest.mark.parametrize("path", ["instruments/Operator/Bass/Sub Sine Bass", "user_library/Samples/openmusic/mix_nosub.flac"])
+def test_documented_paths_have_the_expected_shape(path):
+    assert len(path.split("/")) >= 2

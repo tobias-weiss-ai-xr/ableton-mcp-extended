@@ -51,6 +51,22 @@ def create_instance(c_instance):
     return AbletonMCP(c_instance)
 
 
+def descend_browser(root, parts):
+    """Walk a browser tree down by item names (case-insensitive); the item or None.
+
+    Touches only `children` of the items on the path, so it never loads the whole tree
+    (which freezes Live for minutes); reaches every category, user library included."""
+    item = root
+    for part in parts:
+        item = next(
+            (c for c in item.children if getattr(c, "name", "").lower() == part.lower()),
+            None,
+        )
+        if item is None:
+            return None
+    return item
+
+
 class AbletonMCP(ControlSurface):
     """AbletonMCP Remote Script for Ableton Live"""
 
@@ -355,8 +371,8 @@ class AbletonMCP(ControlSurface):
         # Track state
         "set_track_monitoring_state",
         # Device/instrument loading
-        "load_browser_item", "load_instrument_or_effect", "load_instrument_preset",
-        "get_device_parameters", "set_device_parameter",
+        "load_browser_item", "load_browser_item_at_path", "load_instrument_or_effect",
+        "load_instrument_preset", "get_device_parameters", "set_device_parameter",
         # Automation
         "add_automation_point", "clear_automation",
         # Device CRUD
@@ -472,6 +488,7 @@ class AbletonMCP(ControlSurface):
 
             # === Device / instrument loading ===
             "load_browser_item": lambda p: self._load_browser_item(p.get("track_index", 0), p.get("item_uri", "")),
+            "load_browser_item_at_path": lambda p: self._load_browser_item_at_path(p.get("track_index", 0), p.get("path", "")),
             "load_instrument_or_effect": lambda p: self._load_instrument_or_effect(p.get("track_index", 0), p.get("uri", "")),
             "load_instrument_preset": lambda p: self._load_instrument_preset(p.get("track_index", 0), p.get("device_index", 0), p.get("preset_name", "")),
             "get_device_parameters": lambda p: self._get_device_parameters(p.get("track_index", 0), p.get("device_index", 0)),
@@ -3961,6 +3978,33 @@ class AbletonMCP(ControlSurface):
             return None
 
     # Helper methods
+
+    def _load_browser_item_at_path(self, track_index, path):
+        """Load a browser item given as 'category/folder/.../item' onto a track by walking the names.
+
+        load_browser_item walks the whole browser by URI, which takes minutes for anything deep in
+        Instruments and never reaches the user library; this one only descends the given path."""
+        try:
+            if track_index < 0 or track_index >= len(self._song.tracks):
+                raise IndexError("Track index out of range")
+            parts = [p for p in path.split("/") if p]
+            if len(parts) < 2:
+                raise ValueError("Path must be 'category/.../item'")
+            browser = self.application().browser
+            root = getattr(browser, parts[0].lower(), None)
+            if root is None:
+                raise ValueError("Unknown browser category '{0}'".format(parts[0]))
+            item = descend_browser(root, parts[1:])
+            if item is None:
+                raise ValueError(
+                    "Browser path '{0}' not found".format("/".join(parts[1:]))
+                )
+            self._song.view.selected_track = self._song.tracks[track_index]
+            browser.load_item(item)
+            return {"track_index": track_index, "item_name": item.name, "uri": item.uri}
+        except Exception as e:
+            self.log_message("Error loading browser item at path: " + str(e))
+            raise
 
     def _get_device_type(self, device):
         """Get the type of a device"""
