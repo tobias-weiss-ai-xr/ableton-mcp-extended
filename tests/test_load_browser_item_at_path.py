@@ -98,6 +98,8 @@ def test_meter_to_db_is_linear_amplitude_with_a_floor():
     # the target slot must be empty and Live wants the slot index, not the slot object
     dup = src[src.index("def _duplicate_clip_to("):]
     dup = dup[: dup.index(chr(10) + "    def ")]
-    assert 'Target slot already has a clip' in dup and 'duplicate_clip_to(int(target_clip_index))' in dup
+    assert 'Target slot already has a clip' in dup and 'duplicate_clip_to(target_slot)' in dup  # Live wants the slot handle
+    assert "slot.record()" not in src and "slot.fire()" in src  # ClipSlot has no record(): fire an armed empty slot
+    assert src.count('_file_path(') == 3 and "is not one of" in src  # file_path only exists on audio clips; routing names in the error
     assert "move_to(" not in src and "clip_slot.duplicate_clip_to(int(new_clip_index))" in src  # ClipSlot has no move_to
 

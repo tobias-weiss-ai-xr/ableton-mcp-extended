@@ -51,6 +51,14 @@ def create_instance(c_instance):
     return AbletonMCP(c_instance)
 
 
+def _file_path(clip):
+    """Audio clips only - the getter raises on MIDI clips."""
+    try:
+        return clip.file_path
+    except Exception:
+        return None
+
+
 def descend_browser(root, parts):
     """Walk a browser tree down by item names (case-insensitive); the item or None.
 
@@ -553,7 +561,7 @@ class AbletonMCP(ControlSurface):
             "get_return_tracks": lambda p: self._get_return_tracks(),
             "get_all_tracks": lambda p: self._get_all_tracks(),
             "get_track_output_level": lambda p: self._get_track_output_level(p.get("track_index", -1)),
-            "set_track_input_routing": lambda p: self._set_track_input_routing(p.get("track_index", 0), p.get("routing", "Resample")),
+            "set_track_input_routing": lambda p: self._set_track_input_routing(p.get("track_index", 0), p.get("routing", "Resampling")),
             "record_clip": lambda p: self._record_clip(p.get("track_index", 0), p.get("clip_index", 0)),
             "set_launch_quantization": lambda p: self._set_launch_quantization(p.get("quantization", 4)),
             "get_all_scenes": lambda p: self._get_all_scenes(),
@@ -1234,10 +1242,7 @@ class AbletonMCP(ControlSurface):
 
             clip_slot = track.clip_slots[clip_index]
 
-            if not clip_slot.has_clip:
-                raise Exception("No clip in slot")
-
-            clip_slot.fire()
+            clip_slot.fire()  # an empty slot on an armed track starts recording into it
 
             result = {"fired": True}
             return result
@@ -3359,8 +3364,13 @@ class AbletonMCP(ControlSurface):
         try:
             if track_index < 0 or track_index >= len(self._song.tracks):
                 return {"status": "error", "error": "Track index out of range"}
-            self._song.tracks[track_index].current_input_routing = routing
-            return {"status": "success", "track_index": track_index, "routing": self._song.tracks[track_index].current_input_routing}
+            track = self._song.tracks[track_index]
+            try:
+                track.current_input_routing = routing
+            except Exception:
+                names = [t.name for t in track.available_input_routing_types]
+                return {"status": "error", "error": f"io target {routing!r} is not one of {names}"}
+            return {"status": "success", "track_index": track_index, "routing": track.current_input_routing}
         except Exception as e:
             return {"status": "error", "error": str(e)}
 
@@ -3373,7 +3383,7 @@ class AbletonMCP(ControlSurface):
                 return {"status": "error", "error": "Slot already has a clip"}
             if not track.arm:
                 track.arm = True
-            slot.record()
+            slot.fire()
             return {"status": "success", "track_index": track_index, "clip_index": clip_index}
         except Exception as e:
             return {"status": "error", "error": str(e)}
@@ -3442,7 +3452,7 @@ class AbletonMCP(ControlSurface):
                             else f"Clip {i}",
                             "length": slot.clip.length,
                             "is_playing": slot.clip.is_playing,
-                            "file_path": slot.clip.file_path if hasattr(slot.clip, "file_path") else None,
+                            "file_path": _file_path(slot.clip),
                         }
                     )
             result = {"clips": clips_info, "count": len(clips_info)}
@@ -3736,7 +3746,7 @@ class AbletonMCP(ControlSurface):
             if target_slot.has_clip:
                 raise Exception("Target slot already has a clip")
 
-            clip_slot.duplicate_clip_to(int(target_clip_index))
+            clip_slot.duplicate_clip_to(target_slot)  # wants the ClipSlot handle, not the index
 
             result = {"duplicated": True, "to": [target_track_index, target_clip_index]}
             return result
@@ -5470,6 +5480,7 @@ class AbletonMCP(ControlSurface):
                                 "end_time": clip.end_time if hasattr(clip, 'end_time') else 0,
                                 "length": clip.length if hasattr(clip, 'length') else 0,
                                 "position": clip.position if hasattr(clip, 'position') else 0,
+                                "file_path": _file_path(clip),
                             })
                     except Exception:
                         # Skip tracks that don't support arrangement clips
