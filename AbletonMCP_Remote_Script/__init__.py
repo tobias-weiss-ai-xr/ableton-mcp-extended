@@ -401,6 +401,7 @@ class AbletonMCP(ControlSurface):
         # Mixer state
         "set_master_volume", "set_track_volume", "set_track_mute",
         "set_track_solo", "set_track_arm", "set_track_pan", "set_send_amount",
+        "set_track_input_routing", "record_clip", "set_launch_quantization", "get_arrangement_clips",
         # Session queries (via Live API)
         "get_master_track_info", "get_return_tracks", "get_all_tracks", "get_track_output_level",
         "get_all_scenes", "get_session_overview", "get_all_clips_in_track",
@@ -552,6 +553,10 @@ class AbletonMCP(ControlSurface):
             "get_return_tracks": lambda p: self._get_return_tracks(),
             "get_all_tracks": lambda p: self._get_all_tracks(),
             "get_track_output_level": lambda p: self._get_track_output_level(p.get("track_index", -1)),
+            "set_track_input_routing": lambda p: self._set_track_input_routing(p.get("track_index", 0), p.get("routing", "Resample")),
+            "record_clip": lambda p: self._record_clip(p.get("track_index", 0), p.get("clip_index", 0)),
+            "set_launch_quantization": lambda p: self._set_launch_quantization(p.get("quantization", 4)),
+            "get_arrangement_clips": lambda p: self._get_arrangement_clips(p.get("track_index", 0)),
             "get_all_scenes": lambda p: self._get_all_scenes(),
             "get_session_overview": lambda p: self._get_session_overview(),
             "get_all_clips_in_track": lambda p: self._get_all_clips_in_track(p.get("track_index", 0)),
@@ -3349,6 +3354,49 @@ class AbletonMCP(ControlSurface):
             self.log_message("Error getting output level: " + str(e))
             raise
 
+    def _set_track_input_routing(self, track_index, routing):
+        """Set an audio track's input by name, e.g. 'Resample' records the master output onto the track."""
+        try:
+            if track_index < 0 or track_index >= len(self._song.tracks):
+                return {"status": "error", "error": "Track index out of range"}
+            self._song.tracks[track_index].current_input_routing = routing
+            return {"status": "success", "track_index": track_index, "routing": self._song.tracks[track_index].current_input_routing}
+        except Exception as e:
+            return {"status": "error", "error": str(e)}
+
+    def _record_clip(self, track_index, clip_index):
+        """Start recording into a session slot (track armed; audio input e.g. Resample). Stop with stop_clip."""
+        try:
+            track = self._song.tracks[track_index]
+            slot = track.clip_slots[clip_index]
+            if slot.has_clip:
+                return {"status": "error", "error": "Slot already has a clip"}
+            if not track.arm:
+                track.arm = True
+            slot.record()
+            return {"status": "success", "track_index": track_index, "clip_index": clip_index}
+        except Exception as e:
+            return {"status": "error", "error": str(e)}
+
+    def _set_launch_quantization(self, quantization):
+        """Song-wide launch quantization (0 = none, 4 = 1 bar) for scripted scene changes."""
+        try:
+            self._song.clip_launch_quantization = int(quantization)
+            return {"status": "success", "quantization": int(self._song.clip_launch_quantization)}
+        except Exception as e:
+            return {"status": "error", "error": str(e)}
+
+    def _get_arrangement_clips(self, track_index):
+        """Arrangement clips of a track: index, name, start, end."""
+        try:
+            track = self._song.tracks[track_index]
+            return {"clips": [
+                {"index": i, "name": str(c.name), "start": float(c.start_time), "end": float(c.end_time)}
+                for i, c in enumerate(track.arrangement_clips)
+            ], "count": len(track.arrangement_clips)}
+        except Exception as e:
+            return {"status": "error", "error": str(e)}
+
     def _get_all_tracks(self):
         """Get all tracks summary"""
         try:
@@ -3405,6 +3453,7 @@ class AbletonMCP(ControlSurface):
                             else f"Clip {i}",
                             "length": slot.clip.length,
                             "is_playing": slot.clip.is_playing,
+                            "file_path": slot.clip.file_path if hasattr(slot.clip, "file_path") else None,
                         }
                     )
             result = {"clips": clips_info, "count": len(clips_info)}
